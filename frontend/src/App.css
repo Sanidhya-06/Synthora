@@ -93,11 +93,16 @@ a { color: inherit; text-decoration: none; }
 .forgeai-chat__message.is-user { border-color: rgba(226,163,110,.16); background: rgba(133,84,54,.1); }
 .forgeai-chat__label { color: #d5a27a; font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: .09em; text-transform: uppercase; }
 .forgeai-chat__message p { color: #c5c2bb; font-size: 11px; line-height: 1.65; white-space: pre-wrap; }
+.forgeai-chat__message.is-error { border-color: rgba(214, 106, 94, .32); }
+.forgeai-chat__message.is-error p { color: #e3a09a; }
+.forgeai-chat__pending { color: #d5a27a; font-family: 'DM Mono', monospace; font-size: 10px; }
 .forgeai-prompt-input { display: flex; flex-direction: column; gap: 9px; padding: 13px; border-top: 1px solid rgba(229,225,216,.09); }
 .forgeai-prompt-input__field { width: 100%; min-height: 67px; resize: vertical; padding: 10px; border: 1px solid rgba(229,225,216,.12); border-radius: 4px; outline: none; background: #111317; color: #dedbd5; font-size: 11px; }
 .forgeai-prompt-input__field:focus { border-color: rgba(226,163,110,.4); }
 .forgeai-prompt-input__field::placeholder { color: #716f69; }
 .forgeai-prompt-input__button { align-self: flex-end; padding: 7px 12px; border: 1px solid rgba(226,163,110,.33); border-radius: 3px; background: rgba(207,148,103,.12); color: #d9aa83; font-size: 10px; cursor: pointer; }
+.forgeai-prompt-input__button:disabled { opacity: .5; cursor: default; }
+.forgeai-editor__empty { align-self: center; margin: auto; color: #777870; font-size: 11px; }
 .forgeai-panel--editor { background: #131519; }
 .forgeai-panel--editor .forgeai-panel__header { justify-content: flex-start; gap: 17px; }
 .forgeai-editor-tabs { display: flex; align-self: stretch; gap: 0; margin-left: 6px; }
@@ -119,6 +124,9 @@ a { color: inherit; text-decoration: none; }
 .forgeai-preview__dot--green { background: #90a78f; }
 .forgeai-preview__url { flex: 1; margin-left: 8px; padding: 4px 9px; border: 1px solid rgba(22,24,27,.07); border-radius: 3px; color: #98958f; font-family: 'DM Mono', monospace; font-size: 8px; text-align: center; }
 .forgeai-preview__canvas { display: grid; flex: 1; place-items: center; padding: 22px; background: #f4f1eb; }
+.forgeai-preview__frame { width: 100%; flex: 1; border: 0; background: #fff; }
+.forgeai-preview__state { display: grid; flex: 1; place-items: center; padding: 24px; color: #76746e; font-size: 12px; text-align: center; }
+.forgeai-preview__state.is-error { color: #ad554d; }
 .forgeai-preview__card { width: min(100%, 255px); padding: 27px 20px; border: 1px solid rgba(45,40,34,.11); background: #faf8f4; text-align: left; }
 .forgeai-preview__label { display: inline-block; margin-bottom: 13px; color: #a97956; font-family: 'DM Mono', monospace; font-size: 8px; letter-spacing: .1em; text-transform: uppercase; }
 .forgeai-preview__card h3 { margin: 0 0 8px; color: #292b2c; font-family: 'Playfair Display', Georgia, serif; font-size: 24px; font-weight: 400; letter-spacing: -.035em; }

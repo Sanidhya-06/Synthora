@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
-import { ChatPanel } from './components/chat/ChatPanel'
+import { ChatPanel, type ChatMessage } from './components/chat/ChatPanel'
 import { EditorPanel } from './components/editor/EditorPanel'
 import { PreviewPanel } from './components/preview/PreviewPanel'
+import { generateApp, type GeneratedAppFiles } from './services/generateApp'
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <a className={`brand${compact ? ' brand--compact' : ''}`} href="#home" aria-label="ForgeAI home">
-      <span className="brand__mark" aria-hidden="true">f</span>
-      <span>forge<span className="brand__light">ai</span></span>
+    <a className={`brand${compact ? ' brand--compact' : ''}`} href="#home" aria-label="Synthora home">
+      <span className="brand__mark" aria-hidden="true">S</span>
+      <span>Synthora</span>
     </a>
   )
 }
@@ -62,23 +63,67 @@ function LandingPage({ onSubmit }: { onSubmit: (prompt: string) => void }) {
         <div className="hero__footnote"><span className="hero__spark" aria-hidden="true">✳</span> No setup. Just begin.</div>
       </section>
 
-      <footer className="landing__footer"><span>IDEAS INTO INTERFACES</span><span>MADE FOR THE MOMENT BEFORE YOU BEGIN</span><span>© FORGEAI</span></footer>
+      <footer className="landing__footer"><span>IDEAS INTO INTERFACES</span><span>MADE FOR THE MOMENT BEFORE YOU BEGIN</span><span>© SYNTHORA</span></footer>
     </main>
   )
 }
 
 function WorkspacePage({ prompt, onReset }: { prompt: string; onReset: () => void }) {
+  const nextMessageId = useRef(2)
+  const [request, setRequest] = useState({ id: 0, prompt })
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { id: 1, role: 'user', content: prompt },
+  ])
+  const [files, setFiles] = useState<GeneratedAppFiles | null>(null)
+  const [isGenerating, setIsGenerating] = useState(true)
+  const [generationError, setGenerationError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    void generateApp(request.prompt, controller.signal)
+      .then((generatedFiles) => {
+        setFiles(generatedFiles)
+        setMessages((current) => [
+          ...current,
+          { id: nextMessageId.current++, role: 'assistant', content: 'Generated the app. The editor and live preview are ready.' },
+        ])
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        const message = error instanceof Error ? error.message : 'App generation failed.'
+        setGenerationError(message)
+        setMessages((current) => [
+          ...current,
+          { id: nextMessageId.current++, role: 'assistant', content: message, isError: true },
+        ])
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsGenerating(false)
+      })
+
+    return () => controller.abort()
+  }, [request])
+
+  function handlePrompt(promptText: string) {
+    setMessages((current) => [...current, { id: nextMessageId.current++, role: 'user', content: promptText }])
+    setIsGenerating(true)
+    setFiles(null)
+    setGenerationError(null)
+    setRequest((current) => ({ id: current.id + 1, prompt: promptText }))
+  }
+
   return (
     <main className="workspace-screen">
       <header className="workspace-topbar">
         <Brand compact />
-        <div className="workspace-topbar__project"><span className="workspace-topbar__dot" /> Untitled project <span className="workspace-topbar__slash">/</span> <span className="workspace-topbar__phase">Phase 1</span></div>
+        <div className="workspace-topbar__project"><span className="workspace-topbar__dot" /> Untitled project <span className="workspace-topbar__slash">/</span> <span className="workspace-topbar__phase">Phase 2</span></div>
         <button type="button" className="workspace-topbar__new" onClick={onReset}><span aria-hidden="true">＋</span> New idea</button>
       </header>
       <div className="workspace-grid">
-        <ChatPanel initialPrompt={prompt} />
-        <EditorPanel />
-        <PreviewPanel />
+        <ChatPanel messages={messages} onSubmit={handlePrompt} isGenerating={isGenerating} />
+        <EditorPanel files={files} isGenerating={isGenerating} />
+        <PreviewPanel files={files} generationError={generationError} />
       </div>
     </main>
   )

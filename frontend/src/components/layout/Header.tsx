@@ -5,7 +5,7 @@ type HeaderProps = {
 };
 
 export function Header({
-  title = 'ForgeAI',
+  title = 'Synthora',
   subtitle = 'Phase 1',
   actions,
 }: HeaderProps) {
@@ -13,10 +13,10 @@ export function Header({
     <header className="forgeai-header">
       <div className="forgeai-header__brand">
         <div className="forgeai-header__logo" aria-hidden="true">
-          F
+          S
         </div>
         <div>
-          <p className="forgeai-header__eyebrow">ForgeAI</p>
+          <p className="forgeai-header__eyebrow">Synthora</p>
           <h1>{title}</h1>
         </div>
       </div>
