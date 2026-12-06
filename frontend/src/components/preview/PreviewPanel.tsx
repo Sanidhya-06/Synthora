@@ -43,7 +43,18 @@ export function PreviewPanel({ files, generationError }: PreviewPanelProps) {
   const serverProcessRef = useRef<WebContainerProcess | null>(null)
   const [runtimeStatus, setRuntimeStatus] = useState<PreviewStatus>('idle')
   const [serverUrl, setServerUrl] = useState<string | null>(null)
+  const serverUrlRef = useRef<string | null>(null)
   const [runtimeError, setRuntimeError] = useState<string | null>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+
+  useEffect(() => {
+    if (!isFullscreen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsFullscreen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isFullscreen])
 
   useEffect(() => {
     if (!files) {
@@ -58,8 +69,7 @@ export function PreviewPanel({ files, generationError }: PreviewPanelProps) {
 
     async function runPreview() {
       setRuntimeError(null)
-      setServerUrl(null)
-      updateStatus('booting')
+      if (!serverUrlRef.current) updateStatus('booting')
 
       const container = await bootWebContainer()
       if (!current) return
@@ -73,13 +83,13 @@ export function PreviewPanel({ files, generationError }: PreviewPanelProps) {
       }
 
       if (!serverProcessRef.current) {
-        updateStatus('installing')
+        if (!serverUrlRef.current) updateStatus('installing')
         await installPromiseRef.current
       }
       if (!current) return
 
       if (!serverPromiseRef.current) {
-        updateStatus('starting')
+        if (!serverUrlRef.current) updateStatus('starting')
         serverPromiseRef.current = startDevServer(container, serverProcessRef).catch((error: unknown) => {
           serverPromiseRef.current = null
           serverProcessRef.current = null
@@ -89,6 +99,7 @@ export function PreviewPanel({ files, generationError }: PreviewPanelProps) {
 
       const url = await serverPromiseRef.current
       if (!current) return
+      serverUrlRef.current = url
       setServerUrl(url)
       updateStatus('ready')
     }
@@ -119,7 +130,12 @@ export function PreviewPanel({ files, generationError }: PreviewPanelProps) {
     <section className="forgeai-panel forgeai-panel--preview">
       <div className="forgeai-panel__header">
         <h2>Preview</h2>
-        <span className="forgeai-panel__meta">{status === 'ready' && serverUrl ? new URL(serverUrl).host : statusLabel[status]}</span>
+        <div className="forgeai-preview__header-actions">
+          <span className="forgeai-panel__meta">{status === 'ready' && serverUrl ? new URL(serverUrl).host : statusLabel[status]}</span>
+          <button className="forgeai-preview__expand" type="button" onClick={() => setIsFullscreen(true)} aria-label="Open full screen preview" title="Full screen preview">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5h-3v3m11-3h-3m3 0v3m-11 5v3h3m8-3v3h-3" /></svg>
+          </button>
+        </div>
       </div>
 
       <div className="forgeai-preview">
@@ -130,7 +146,7 @@ export function PreviewPanel({ files, generationError }: PreviewPanelProps) {
           <span className="forgeai-preview__url">{status === 'ready' && serverUrl ? new URL(serverUrl).host : 'WebContainer'}</span>
         </div>
 
-        {serverUrl && status === 'ready' ? (
+        {serverUrl ? (
           <iframe className="forgeai-preview__frame" src={serverUrl} title="Generated app preview" sandbox="allow-scripts allow-forms allow-same-origin" />
         ) : (
           <div className={`forgeai-preview__state${status === 'error' ? ' is-error' : ''}`} role={status === 'error' ? 'alert' : 'status'}>
@@ -138,6 +154,21 @@ export function PreviewPanel({ files, generationError }: PreviewPanelProps) {
           </div>
         )}
       </div>
+      {runtimeError ? <p className="forgeai-preview__runtime-error" role="alert">Preview runtime: {runtimeError}</p> : null}
+
+      {isFullscreen && (
+        <div className="forgeai-preview-overlay" role="dialog" aria-modal="true" aria-label="Full screen live preview">
+          <div className="forgeai-preview-overlay__topbar">
+            <div className="forgeai-preview-overlay__title"><span className="workspace-topbar__dot" /> Live preview <span className="forgeai-preview-overlay__url">{status === 'ready' && serverUrl ? new URL(serverUrl).host : statusLabel[status]}</span></div>
+            <button className="forgeai-preview-overlay__close" type="button" onClick={() => setIsFullscreen(false)} aria-label="Close full screen preview"><span aria-hidden="true">×</span> Close preview <kbd>Esc</kbd></button>
+          </div>
+          {serverUrl ? (
+            <iframe className="forgeai-preview-overlay__frame" src={serverUrl} title="Generated app full screen preview" sandbox="allow-scripts allow-forms allow-same-origin" />
+          ) : (
+            <div className={`forgeai-preview-overlay__state${status === 'error' ? ' is-error' : ''}`} role={status === 'error' ? 'alert' : 'status'}>{status === 'error' ? visibleError : statusLabel[status]}</div>
+          )}
+        </div>
+      )}
     </section>
   )
 }

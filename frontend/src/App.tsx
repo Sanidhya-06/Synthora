@@ -4,6 +4,9 @@ import { ChatPanel, type ChatMessage } from './components/chat/ChatPanel'
 import { EditorPanel } from './components/editor/EditorPanel'
 import { PreviewPanel } from './components/preview/PreviewPanel'
 import { generateApp, type GeneratedAppFiles } from './services/generateApp'
+import { bootWebContainer } from './services/webContainer'
+import { runRepairLoop, type RepairSnapshot } from './services/orchestrator'
+import { appendPipelineDiagnostic } from './services/diagnostics'
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
@@ -70,29 +73,66 @@ function LandingPage({ onSubmit }: { onSubmit: (prompt: string) => void }) {
 
 function WorkspacePage({ prompt, onReset }: { prompt: string; onReset: () => void }) {
   const nextMessageId = useRef(2)
+  const repairController = useRef<AbortController | null>(null)
+  const automaticRepairRef = useRef(false)
+  const lastKnownGoodRef = useRef<GeneratedAppFiles | null>(null)
+  const [retryVersion, setRetryVersion] = useState(0)
   const [request, setRequest] = useState({ id: 0, prompt })
   const [messages, setMessages] = useState<ChatMessage[]>([
     { id: 1, role: 'user', content: prompt },
   ])
+  const [sourceFiles, setSourceFiles] = useState<GeneratedAppFiles | null>(null)
   const [files, setFiles] = useState<GeneratedAppFiles | null>(null)
   const [isGenerating, setIsGenerating] = useState(true)
   const [generationError, setGenerationError] = useState<string | null>(null)
+  const [repairSnapshot, setRepairSnapshot] = useState<RepairSnapshot>({ state: 'idle', attempt: 0, diagnostics: [], history: [], cssSnapshots: [], modifiedFiles: [], message: '' })
+
+  useEffect(() => {
+    if (!sourceFiles) return
+    const controller = new AbortController()
+    repairController.current?.abort()
+    repairController.current = controller
+    let active = true
+    const automaticRepair = retryVersion > 0
+    automaticRepairRef.current = automaticRepair
+    void bootWebContainer().then((container) => runRepairLoop({
+      container, initialFiles: sourceFiles, signal: controller.signal, priorFiles: lastKnownGoodRef.current, automaticRepair,
+      onState: (snapshot) => { if (active) setRepairSnapshot(snapshot) },
+    })).then(({ files: finalFiles, snapshot }) => {
+      if (!active) return
+      automaticRepairRef.current = false
+      if (snapshot.state === 'passed') {
+        if (automaticRepair) setFiles(finalFiles)
+        lastKnownGoodRef.current = finalFiles
+      }
+    }).catch((error: unknown) => {
+      if (!active) return
+      automaticRepairRef.current = false
+      const message = error instanceof Error ? error.message : 'Automated checks failed.'
+      const diagnostic = { phase: 'validation', severity: 'error' as const, message }
+      setRepairSnapshot((current) => ({ ...current, state: 'failed', attempt: 0, diagnostics: [diagnostic], history: appendPipelineDiagnostic(current.history, diagnostic, 0), message }))
+    })
+    return () => { active = false; controller.abort() }
+  }, [sourceFiles, retryVersion])
 
   useEffect(() => {
     const controller = new AbortController()
 
     void generateApp(request.prompt, controller.signal)
       .then((generatedFiles) => {
+        setSourceFiles(generatedFiles)
         setFiles(generatedFiles)
         setMessages((current) => [
           ...current,
-          { id: nextMessageId.current++, role: 'assistant', content: 'Generated the app. The editor and live preview are ready.' },
+          { id: nextMessageId.current++, role: 'assistant', content: 'Generated the app. Running automated checks now.' },
         ])
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         const message = error instanceof Error ? error.message : 'App generation failed.'
         setGenerationError(message)
+        const diagnostic = { phase: 'generation-validation', severity: 'error' as const, message }
+        setRepairSnapshot((current) => ({ ...current, state: 'failed', attempt: 0, diagnostics: [diagnostic], history: appendPipelineDiagnostic(current.history, diagnostic, 0), message: 'The new candidate could not be generated or validated. The last working preview remains available.' }))
         setMessages((current) => [
           ...current,
           { id: nextMessageId.current++, role: 'assistant', content: message, isError: true },
@@ -108,9 +148,16 @@ function WorkspacePage({ prompt, onReset }: { prompt: string; onReset: () => voi
   function handlePrompt(promptText: string) {
     setMessages((current) => [...current, { id: nextMessageId.current++, role: 'user', content: promptText }])
     setIsGenerating(true)
-    setFiles(null)
+    setSourceFiles(null)
     setGenerationError(null)
+    setRetryVersion(0)
+    setRepairSnapshot({ state: 'idle', attempt: 0, diagnostics: [], history: [], cssSnapshots: [], modifiedFiles: [], message: '' })
     setRequest((current) => ({ id: current.id + 1, prompt: promptText }))
+  }
+
+  function handleFilesChange(updatedFiles: GeneratedAppFiles) {
+    if (automaticRepairRef.current) repairController.current?.abort()
+    setFiles(updatedFiles)
   }
 
   return (
@@ -121,9 +168,9 @@ function WorkspacePage({ prompt, onReset }: { prompt: string; onReset: () => voi
         <button type="button" className="workspace-topbar__new" onClick={onReset}><span aria-hidden="true">＋</span> New idea</button>
       </header>
       <div className="workspace-grid">
-        <ChatPanel messages={messages} onSubmit={handlePrompt} isGenerating={isGenerating} />
-        <EditorPanel files={files} isGenerating={isGenerating} />
-        <PreviewPanel files={files} generationError={generationError} />
+        <ChatPanel messages={messages} onSubmit={handlePrompt} isGenerating={isGenerating} repairSnapshot={repairSnapshot} onCancelChecks={() => repairController.current?.abort()} onRetryRepair={() => { if (files) setSourceFiles({ ...files }); setRetryVersion((value) => value + 1) }} onFixManually={() => window.dispatchEvent(new CustomEvent('synthora-focus-editor'))} />
+        <EditorPanel files={files} isGenerating={isGenerating} repairSnapshot={repairSnapshot} onChange={handleFilesChange} />
+        <PreviewPanel files={files} generationError={files ? null : generationError} />
       </div>
     </main>
   )

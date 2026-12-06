@@ -96,6 +96,16 @@ a { color: inherit; text-decoration: none; }
 .forgeai-chat__message.is-error { border-color: rgba(214, 106, 94, .32); }
 .forgeai-chat__message.is-error p { color: #e3a09a; }
 .forgeai-chat__pending { color: #d5a27a; font-family: 'DM Mono', monospace; font-size: 10px; }
+.forgeai-chat__repair { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid rgba(229,225,216,.11); border-radius: 4px; background: #191b1f; }
+.forgeai-chat__repair.is-passed { border-color: rgba(125,169,132,.3); }
+.forgeai-chat__repair.is-failed { border-color: rgba(214,106,94,.32); }
+.forgeai-chat__repair p { color: #c5c2bb; font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.forgeai-chat__repair details { color: #d5a27a; font-size: 10px; }
+.forgeai-chat__repair details p { max-height: 84px; overflow: auto; color: #e3a09a; white-space: pre-wrap; }
+.forgeai-chat__css-snapshot { max-height: 220px; overflow: auto; padding: 8px; color: #c5c2bb; white-space: pre; font-size: 9px; }
+.forgeai-chat__repair-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.forgeai-chat__repair-actions button, .forgeai-chat__cancel { width: fit-content; padding: 6px 9px; border: 1px solid rgba(226,163,110,.3); border-radius: 3px; background: rgba(207,148,103,.08); color: #d9aa83; font-size: 9px; cursor: pointer; }
+.forgeai-chat__cancel { align-self: flex-start; border-color: rgba(229,225,216,.13); background: transparent; color: #99968f; }
 .forgeai-prompt-input { display: flex; flex-direction: column; gap: 9px; padding: 13px; border-top: 1px solid rgba(229,225,216,.09); }
 .forgeai-prompt-input__field { width: 100%; min-height: 67px; resize: vertical; padding: 10px; border: 1px solid rgba(229,225,216,.12); border-radius: 4px; outline: none; background: #111317; color: #dedbd5; font-size: 11px; }
 .forgeai-prompt-input__field:focus { border-color: rgba(226,163,110,.4); }
@@ -113,9 +123,14 @@ a { color: inherit; text-decoration: none; }
 .forgeai-editor__gutter { display: flex; flex-direction: column; width: 42px; flex: 0 0 42px; gap: 0; padding: 17px 10px 17px 0; border-right: 1px solid rgba(229,225,216,.06); color: #55575a; font-family: 'DM Mono', monospace; font-size: 10px; line-height: 1.8; text-align: right; }
 .forgeai-editor__code { flex: 1; margin: 0; padding: 17px 18px; overflow: auto; color: #c5c8c8; font-family: 'DM Mono', monospace; font-size: 10px; line-height: 1.8; white-space: pre; }
 .forgeai-editor__code code { color: inherit; }
+.forgeai-editor__input { width: 100%; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; }
 .forgeai-editor__footer { display: flex; justify-content: space-between; padding: 7px 13px; border-top: 1px solid rgba(229,225,216,.08); color: #73746f; font-family: 'DM Mono', monospace; font-size: 8px; }
 .forgeai-panel--preview { background: #15171b; }
 .forgeai-panel--preview .forgeai-panel__header { justify-content: space-between; }
+.forgeai-preview__header-actions { display: flex; align-items: center; gap: 10px; }
+.forgeai-preview__expand { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid rgba(229,225,216,.13); border-radius: 3px; background: transparent; color: #aaa79f; cursor: pointer; transition: border-color .2s ease, color .2s ease, background .2s ease; }
+.forgeai-preview__expand:hover { border-color: rgba(226,163,110,.5); background: rgba(226,163,110,.08); color: #e3ad80; }
+.forgeai-preview__expand svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.2; }
 .forgeai-preview { display: flex; flex: 1; flex-direction: column; min-height: 0; margin: 14px; overflow: hidden; border: 1px solid rgba(229,225,216,.11); border-radius: 5px; background: #eae7e1; }
 .forgeai-preview__browser-bar { display: flex; align-items: center; gap: 5px; min-height: 31px; padding: 0 10px; border-bottom: 1px solid rgba(22,24,27,.1); background: #f1eee9; }
 .forgeai-preview__dot { width: 6px; height: 6px; border-radius: 50%; }
@@ -127,11 +142,23 @@ a { color: inherit; text-decoration: none; }
 .forgeai-preview__frame { width: 100%; flex: 1; border: 0; background: #fff; }
 .forgeai-preview__state { display: grid; flex: 1; place-items: center; padding: 24px; color: #76746e; font-size: 12px; text-align: center; }
 .forgeai-preview__state.is-error { color: #ad554d; }
+.forgeai-preview__runtime-error { margin: 0 14px 12px; color: #ad554d; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .forgeai-preview__card { width: min(100%, 255px); padding: 27px 20px; border: 1px solid rgba(45,40,34,.11); background: #faf8f4; text-align: left; }
 .forgeai-preview__label { display: inline-block; margin-bottom: 13px; color: #a97956; font-family: 'DM Mono', monospace; font-size: 8px; letter-spacing: .1em; text-transform: uppercase; }
 .forgeai-preview__card h3 { margin: 0 0 8px; color: #292b2c; font-family: 'Playfair Display', Georgia, serif; font-size: 24px; font-weight: 400; letter-spacing: -.035em; }
 .forgeai-preview__card p { color: #777772; font-size: 10px; line-height: 1.65; }
 .forgeai-preview__placeholder-mark { display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 22px; border: 1px solid rgba(169,121,86,.45); border-radius: 50%; color: #a97956; font-family: 'Playfair Display', Georgia, serif; font-size: 16px; }
+.forgeai-preview-overlay { position: fixed; z-index: 20; inset: 0; display: flex; flex-direction: column; background: #101216; animation: workspace-arrive .2s ease both; }
+.forgeai-preview-overlay__topbar { display: flex; align-items: center; justify-content: space-between; min-height: 58px; flex: 0 0 auto; padding: 0 22px; border-bottom: 1px solid rgba(229,225,216,.1); background: #111317; }
+.forgeai-preview-overlay__title { display: flex; align-items: center; gap: 10px; color: #d9d6cf; font-size: 12px; }
+.forgeai-preview-overlay__url { margin-left: 6px; color: #777870; font-family: 'DM Mono', monospace; font-size: 10px; }
+.forgeai-preview-overlay__close { display: inline-flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 10px; border: 1px solid rgba(229,225,216,.14); border-radius: 4px; background: transparent; color: #b5b3ac; font-size: 10px; cursor: pointer; }
+.forgeai-preview-overlay__close:hover { border-color: rgba(226,163,110,.45); color: #e3ad80; }
+.forgeai-preview-overlay__close > span { font-size: 16px; }
+.forgeai-preview-overlay__close kbd { padding: 2px 4px; border: 1px solid rgba(229,225,216,.12); border-radius: 2px; color: #777870; font-family: 'DM Mono', monospace; font-size: 8px; }
+.forgeai-preview-overlay__frame { width: 100%; flex: 1; min-height: 0; border: 0; background: #fff; }
+.forgeai-preview-overlay__state { display: grid; flex: 1; place-items: center; padding: 24px; color: #929089; font-size: 13px; text-align: center; }
+.forgeai-preview-overlay__state.is-error { color: #e3a09a; }
 @keyframes workspace-arrive { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 980px) {
@@ -159,5 +186,8 @@ a { color: inherit; text-decoration: none; }
   .forgeai-panel--chat { min-height: 430px; }
   .forgeai-panel--editor { min-height: 410px; }
   .forgeai-panel--preview { min-height: 390px; }
+  .forgeai-preview-overlay__topbar { min-height: 54px; padding: 0 13px; }
+  .forgeai-preview-overlay__title { gap: 7px; font-size: 10px; }
+  .forgeai-preview-overlay__url { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
