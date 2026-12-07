@@ -157,7 +157,7 @@ async function requestProvider(
 
 /**
  * Provider-layer entry point used by the server proxy. It keeps provider credentials
- * server-side and only falls back when Gemini returns HTTP 429.
+ * server-side and falls back to Groq for transient Gemini failures.
  */
 export async function callConfiguredProviders(
   role: Role,
@@ -177,7 +177,13 @@ export async function callConfiguredProviders(
     result = await requestProvider("gemini", config.gemini, messages, requestSignal, fetcher, config.maxTokens);
   } catch (error) {
     if (requestSignal.aborted) throw getAbortError(requestSignal);
-    if (!(error instanceof AppError) || error.details?.status !== 429 || error.details.provider !== "gemini") {
+    const isGeminiError = error instanceof AppError && error.details?.provider === "gemini";
+    const status = isGeminiError ? error.details?.status : undefined;
+    const transientUpstreamError = status === 429 || status === 503;
+    const missingGeminiCredentials = status === undefined
+      && !config.gemini.apiKey
+      && Boolean(config.groq.apiKey);
+    if (!isGeminiError || (!transientUpstreamError && !missingGeminiCredentials)) {
       throw error;
     }
 
@@ -189,7 +195,7 @@ export async function callConfiguredProviders(
       const fallback = fallbackError instanceof AppError
         ? { code: fallbackError.code, message: fallbackError.message, details: fallbackError.details }
         : { message: "Groq request failed." };
-      throw new AppError("PROVIDER_ERROR", "Gemini was rate limited and Groq fallback failed.", {
+      throw new AppError("PROVIDER_ERROR", "Gemini failed and Groq fallback failed.", {
         primary: { code: primaryError.code, message: primaryError.message, details: primaryError.details },
         fallback,
       }, primaryError);

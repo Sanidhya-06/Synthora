@@ -5,6 +5,7 @@ import { Readable } from 'node:stream'
 import { generateApp } from '../vite.config.ts'
 import { generateApp as requestGeneratedApp } from '../src/services/generateApp.ts'
 import { createProjectTree } from '../src/services/webContainer.ts'
+import { SCAFFOLD_FILES } from '../src/contract/constants.ts'
 
 const config = {
   gemini: {
@@ -79,6 +80,12 @@ test('generate endpoint preserves the app/css response using the mocked Gemini p
       const clientFiles = await requestGeneratedApp('Create an app', new AbortController().signal)
       assert.deepEqual(clientFiles, body)
       const previewTree = createProjectTree(clientFiles)
+      assert.equal(previewTree.src.directory['App.jsx'].file.contents, body.app)
+      assert.equal(previewTree.src.directory['style.css'].file.contents, body.css)
+      assert.deepEqual(Object.keys(SCAFFOLD_FILES), ['package.json', 'index.html', 'src/main.jsx'])
+      assert.equal(previewTree['package.json'].file.contents, SCAFFOLD_FILES['package.json'])
+      assert.equal(previewTree['index.html'].file.contents, SCAFFOLD_FILES['index.html'])
+      assert.equal(previewTree.src.directory['main.jsx'].file.contents, SCAFFOLD_FILES['src/main.jsx'])
       assert.equal(previewTree.src.directory['App.jsx'].file.contents, body.app)
       assert.equal(previewTree.src.directory['style.css'].file.contents, body.css)
     } finally {

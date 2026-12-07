@@ -1,4 +1,5 @@
 import { WebContainer, type FileSystemTree } from '@webcontainer/api'
+import { SCAFFOLD_FILES } from '../contract/constants.ts'
 import type { GeneratedAppFiles } from './generateApp'
 
 let bootPromise: Promise<WebContainer> | null = null
@@ -17,35 +18,37 @@ export function bootWebContainer() {
 }
 
 export function createProjectTree(files: GeneratedAppFiles): FileSystemTree {
-  return {
-    'package.json': {
-      file: {
-        contents: JSON.stringify({
-          name: 'synthora-generated-app',
-          private: true,
-          version: '1.0.0',
-          type: 'module',
-          scripts: { dev: 'vite --host 0.0.0.0', build: 'vite build' },
-          dependencies: { react: '19.2.8', 'react-dom': '19.2.8' },
-          devDependencies: { vite: '8.3.0' },
-        }, null, 2),
-      },
-    },
-    'index.html': {
-      file: {
-        contents: '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Synthora Preview</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>',
-      },
-    },
-    src: {
-      directory: {
-        'main.jsx': {
-          file: {
-            contents: "import React from 'react';\nimport { createRoot } from 'react-dom/client';\nimport App from './App.jsx';\nimport './style.css';\n\ncreateRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>);",
-          },
-        },
-        'App.jsx': { file: { contents: files.app } },
-        'style.css': { file: { contents: files.css } },
-      },
-    },
+  const contentsByPath: Record<string, string> = {}
+  const addFile = (path: string, contents: string) => {
+    if (Object.hasOwn(contentsByPath, path)) {
+      throw new Error(`Project file path is defined more than once: ${path}`)
+    }
+    contentsByPath[path] = contents
   }
+
+  for (const [path, contents] of Object.entries(SCAFFOLD_FILES)) {
+    addFile(path, contents)
+  }
+  addFile('src/App.jsx', files.app)
+  addFile('src/style.css', files.css)
+
+  type MutableTree = Record<string, { file: { contents: string } } | { directory: MutableTree }>
+  const tree: MutableTree = {}
+  for (const [path, contents] of Object.entries(contentsByPath)) {
+    const segments = path.split('/')
+    const fileName = segments.pop()!
+    let directory = tree
+    for (const segment of segments) {
+      const entry = directory[segment]
+      if (entry && !('directory' in entry)) {
+        throw new Error(`Project file path conflicts with a directory: ${path}`)
+      }
+      if (!entry) directory[segment] = { directory: {} }
+      directory = (directory[segment] as { directory: MutableTree }).directory
+    }
+    if (directory[fileName]) throw new Error(`Project file path is defined more than once: ${path}`)
+    directory[fileName] = { file: { contents } }
+  }
+
+  return tree as FileSystemTree
 }

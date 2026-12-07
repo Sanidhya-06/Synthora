@@ -6,19 +6,6 @@ import { ROLES, type Role } from './src/contract/constants.ts'
 import { AppError, ERROR_HTTP_STATUS, type ErrorCode } from './src/contract/errors.ts'
 import { callConfiguredProviders, type LLMMessage, type ProviderConfig } from './src/providers/callLLM.ts'
 
-type AIConfig = {
-  apiKey: string
-  baseUrl: string
-  model: string
-}
-
-function getChatCompletionsUrl(baseUrl: string) {
-  const normalizedBase = baseUrl.replace(/\/+$/, '')
-  return normalizedBase.endsWith('/chat/completions')
-    ? normalizedBase
-    : `${normalizedBase}/chat/completions`
-}
-
 function sendJson(response: ServerResponse, status: number, body: unknown) {
   response.statusCode = status
   response.setHeader('Content-Type', 'application/json')
@@ -31,8 +18,8 @@ export async function generateApp(request: IncomingMessage, response: ServerResp
     return
   }
 
-  if (!config.gemini.apiKey) {
-    sendJson(response, 503, { error: 'Set GEMINI_API_KEY in frontend/.env.local to enable generation.' })
+  if (!config.gemini.apiKey && !config.groq.apiKey) {
+    sendJson(response, 503, { error: 'Set GEMINI_API_KEY or GROQ_API_KEY in frontend/.env.local to enable generation.' })
     return
   }
 
@@ -107,45 +94,103 @@ export async function generateApp(request: IncomingMessage, response: ServerResp
   }
 }
 
-async function repairApp(request: IncomingMessage, response: ServerResponse, config: AIConfig) {
-  if (request.method !== 'POST') { sendJson(response, 405, { error: 'Use POST to repair an app.' }); return }
-  if (!config.apiKey) { sendJson(response, 503, { error: 'AI repair is unavailable until GEMINI_API_KEY is configured.' }); return }
+async function repairApp(request: IncomingMessage, response: ServerResponse, config: ProviderConfig) {
+  if (request.method !== 'POST') {
+    sendJson(response, 405, { error: 'Use POST to repair an app.' })
+    return
+  }
+
+  if (!config.gemini.apiKey && !config.groq.apiKey) {
+    sendJson(response, 503, { error: 'AI repair is unavailable until GEMINI_API_KEY or GROQ_API_KEY is configured.' })
+    return
+  }
+
+  const controller = new AbortController()
+  const abortRequest = () => controller.abort()
+  const abortDisconnectedResponse = () => {
+    if (!response.writableEnded) controller.abort()
+  }
+  const timeout = setTimeout(() => controller.abort(new Error('TIMEOUT')), 45_000)
+  request.on('aborted', abortRequest)
+  response.on('close', abortDisconnectedResponse)
+
   try {
     let body = ''
     for await (const chunk of request) {
       body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk)
-      if (body.length > 45_000) { sendJson(response, 413, { error: 'Repair context is too large.' }); return }
+      if (body.length > 45_000) {
+        sendJson(response, 413, { error: 'Repair context is too large.' })
+        return
+      }
     }
-    const payload = JSON.parse(body) as { diagnostics?: unknown; files?: unknown; fileTree?: unknown; instruction?: unknown }
-    if (!Array.isArray(payload.diagnostics) || !Array.isArray(payload.files) || typeof payload.instruction !== 'string') { sendJson(response, 400, { error: 'Invalid repair context.' }); return }
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 45_000)
-    const upstreamUrl = getChatCompletionsUrl(config.baseUrl)
-    const upstream = await fetch(upstreamUrl, {
-      method: 'POST', signal: controller.signal,
-      headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: config.model, max_tokens: 8192, messages: [
-        { role: 'system', content: 'You repair generated React source. Return valid JSON only with shape {"patches":[{"path":"src/App.jsx","action":"replace","content":"..."}]}. Patch only relevant source files. Never use markdown fences.' },
-        { role: 'user', content: JSON.stringify({ diagnostics: payload.diagnostics, files: payload.files, fileTree: payload.fileTree, instruction: payload.instruction }) },
-      ] }),
-    }).finally(() => clearTimeout(timeout))
-    const responseText = await upstream.text()
-    if (!upstream.ok) { sendJson(response, upstream.status, { error: `AI repair returned HTTP ${upstream.status}: ${responseText.slice(0, 350)}` }); return }
-    const result = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: string | null } }> }
-    const content = result.choices?.[0]?.message?.content
-    if (!content) { sendJson(response, 502, { error: 'The AI provider returned an empty repair.' }); return }
+
+    const payload = JSON.parse(body) as {
+      diagnostics?: unknown
+      files?: unknown
+      fileTree?: unknown
+      instruction?: unknown
+    }
+    if (!Array.isArray(payload.diagnostics) || !Array.isArray(payload.files) || typeof payload.instruction !== 'string') {
+      sendJson(response, 400, { error: 'Invalid repair context.' })
+      return
+    }
+
+    const messages: LLMMessage[] = [
+      {
+        role: 'system',
+        content: 'You repair generated React source. Return valid JSON only with shape {"patches":[{"path":"src/App.jsx","action":"replace","content":"..."}]}. Patch only relevant source files. Never use markdown fences.',
+      },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          diagnostics: payload.diagnostics,
+          files: payload.files,
+          fileTree: payload.fileTree,
+          instruction: payload.instruction,
+        }),
+      },
+    ]
+
+    const result = await callConfiguredProviders(
+      'coder',
+      messages,
+      crypto.randomUUID(),
+      { ...config, maxTokens: 8192 },
+      controller.signal,
+    )
+
+    const content = result.text
+    if (!content) {
+      sendJson(response, 502, { error: 'The AI provider returned an empty repair.' })
+      return
+    }
+
     const json = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
     const parsed = JSON.parse(json) as { patches?: unknown }
     sendJson(response, 200, { patches: parsed.patches })
   } catch (error) {
-    const message = error instanceof Error && error.name === 'AbortError' ? 'AI repair timed out.' : error instanceof Error ? error.message : 'AI repair failed.'
-    sendJson(response, 502, { error: message })
+    if (response.destroyed) return
+    if (controller.signal.aborted) {
+      if (controller.signal.reason instanceof Error && controller.signal.reason.message === 'TIMEOUT') {
+        sendJson(response, 504, { error: 'AI repair timed out.' })
+      }
+      return
+    }
+    if (error instanceof AppError) {
+      sendJson(response, ERROR_HTTP_STATUS[error.code], { error: error.message })
+    } else {
+      const message = error instanceof Error ? error.message : 'AI repair failed.'
+      sendJson(response, 502, { error: message })
+    }
+  } finally {
+    clearTimeout(timeout)
+    request.off('aborted', abortRequest)
+    response.off('close', abortDisconnectedResponse)
   }
 }
 
 function addGenerationApi(
   server: Pick<ViteDevServer, 'middlewares'>,
-  config: AIConfig,
   providerConfig: ProviderConfig,
 ) {
   const handler = (request: IncomingMessage, response: ServerResponse) => {
@@ -153,7 +198,10 @@ function addGenerationApi(
   }
   server.middlewares.use('/api/generate', handler)
   server.middlewares.use('/api/generate/', handler)
-  const repairHandler = (request: IncomingMessage, response: ServerResponse) => { void repairApp(request, response, config) }
+
+  const repairHandler = (request: IncomingMessage, response: ServerResponse) => {
+    void repairApp(request, response, providerConfig)
+  }
   server.middlewares.use('/api/repair', repairHandler)
   server.middlewares.use('/api/repair/', repairHandler)
 }
@@ -233,13 +281,12 @@ function addLLMApi(server: Pick<ViteDevServer, 'middlewares'>, config: ProviderC
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const aiConfig = {
-    apiKey: env.GEMINI_API_KEY ?? '',
-    baseUrl: env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta/openai/',
-    model: env.GEMINI_MODEL ?? 'gemini-3.8-flash',
-  }
   const llmConfig: ProviderConfig = {
-    gemini: aiConfig,
+    gemini: {
+      apiKey: env.GEMINI_API_KEY ?? '',
+      baseUrl: env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta/openai/',
+      model: env.GEMINI_MODEL ?? 'gemini-2.5-flash',
+    },
     groq: {
       apiKey: env.GROQ_API_KEY ?? '',
       baseUrl: env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1',
@@ -257,11 +304,11 @@ export default defineConfig(({ mode }) => {
       {
         name: 'synthora-generation-api',
         configureServer(server) {
-          addGenerationApi(server, aiConfig, llmConfig)
+          addGenerationApi(server, llmConfig)
           addLLMApi(server, llmConfig)
         },
         configurePreviewServer(server) {
-          addGenerationApi(server, aiConfig, llmConfig)
+          addGenerationApi(server, llmConfig)
           addLLMApi(server, llmConfig)
         },
       },

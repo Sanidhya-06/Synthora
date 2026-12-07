@@ -57,6 +57,22 @@ test('Gemini 429 falls back to Groq and logs the actual provider without prompt 
   assert.doesNotMatch(logs[0], /test prompt|test-key|Groq generated text/)
 })
 
+test('Gemini 503 falls back to Groq', async () => {
+  const providers = []
+  const response = await callConfiguredProviders('coder', messages, 'trace-503', config, undefined, async (url) => {
+    providers.push(url)
+    return providers.length === 1
+      ? new Response('temporarily unavailable', { status: 503 })
+      : Response.json({ choices: [{ message: { content: 'Groq recovery' } }] })
+  }, () => {})
+
+  assert.equal(providers.length, 2)
+  assert.match(providers[0], /gemini\.test/)
+  assert.match(providers[1], /groq\.test/)
+  assert.equal(response.provider, 'groq')
+  assert.equal(response.text, 'Groq recovery')
+})
+
 test('Gemini success does not call Groq and normalizes response fields', async () => {
   const calls = []
   const fetcher = async (url) => {
@@ -110,12 +126,29 @@ test('aborted Gemini request does not trigger Groq fallback', async () => {
   assert.equal(calls, 1)
 })
 
+test('missing Gemini credentials use Groq when its credentials are present', async () => {
+  let calls = 0
+  const response = await callConfiguredProviders('planner', messages, 'trace-missing-gemini', {
+    ...config,
+    gemini: { ...config.gemini, apiKey: '' },
+  }, undefined, async (url) => {
+    calls += 1
+    assert.match(url, /groq\.test/)
+    return Response.json({ choices: [{ message: { content: 'Groq without Gemini credentials' } }] })
+  }, () => {})
+
+  assert.equal(calls, 1)
+  assert.equal(response.provider, 'groq')
+  assert.equal(response.text, 'Groq without Gemini credentials')
+})
+
 test('missing credentials return a typed error without making a provider request', async () => {
   let calls = 0
   await assert.rejects(
     callConfiguredProviders('planner', messages, 'trace-missing', {
       ...config,
       gemini: { ...config.gemini, apiKey: '' },
+      groq: { ...config.groq, apiKey: '' },
     }, undefined, async () => { calls += 1; throw new Error('unexpected request') }, () => {}),
     (error) => error instanceof AppError && error.code === 'PROVIDER_ERROR' && /credentials/i.test(error.message),
   )
